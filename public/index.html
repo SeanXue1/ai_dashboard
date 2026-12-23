@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Usage Dashboard</title>
+<style>
+  :root {
+    --bg: #0b0f14; --card: #131a23; --card-edge: #1f2937; --text: #e5edf5;
+    --muted: #8b98a9; --green: #34d399; --amber: #fbbf24; --red: #f87171;
+    --codex: #74aa9c; --cursor: #8ab4ff; --antigravity: #4285f4; --tokenharbor: #2dd4bf;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif; font-size: 14px;
+  }
+  header {
+    display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap;
+    padding: 20px 24px 8px;
+  }
+  header h1 { font-size: 20px; margin: 0; font-weight: 600; }
+  header .meta { color: var(--muted); font-size: 12.5px; }
+  header button {
+    margin-left: auto; background: #1a2332; color: var(--text); border: 1px solid var(--card-edge);
+    border-radius: 6px; padding: 6px 14px; cursor: pointer; font-size: 13px;
+  }
+  header button:hover { background: #223047; }
+  main { padding: 12px 24px 40px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; }
+  .card {
+    background: var(--card); border: 1px solid var(--card-edge); border-radius: 12px;
+    padding: 16px 18px;
+  }
+  .card-head { display: flex; align-items: center; gap: 10px; margin-bottom: 4px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); flex: none; }
+  .dot.ok { background: var(--green); }
+  .dot.error, .dot.unconfigured { background: var(--red); }
+  .dot.offline { background: var(--amber); }
+  .dot.disabled { background: #374151; }
+  .card h2 { font-size: 15px; margin: 0; font-weight: 600; }
+  .badge {
+    font-size: 11px; padding: 2px 8px; border-radius: 10px; margin-left: auto;
+    background: #1a2332; color: var(--muted); border: 1px solid var(--card-edge); white-space: nowrap;
+  }
+  .statusline { color: var(--muted); font-size: 12px; margin: 2px 0 10px; }
+  .statusline.err { color: var(--red); }
+  .hint { color: var(--muted); font-size: 12px; background: #0f151d; border: 1px solid var(--card-edge);
+    border-radius: 8px; padding: 8px 10px; margin-top: 10px; line-height: 1.5; }
+  .usage-row { margin: 12px 0 2px; }
+  .usage-top { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 5px; }
+  .usage-top .label { color: var(--text); }
+  .usage-top .pct { font-variant-numeric: tabular-nums; color: var(--muted); }
+  .bar { height: 8px; border-radius: 4px; background: #0c1218; overflow: hidden; }
+  .bar > div { height: 100%; border-radius: 4px; transition: width .5s ease; }
+  .reset { color: var(--muted); font-size: 11.5px; margin-top: 4px; }
+  .detail { color: var(--muted); font-size: 11.5px; margin-top: 2px; }
+  details { margin-top: 10px; }
+  summary { cursor: pointer; color: var(--muted); font-size: 11.5px; user-select: none; }
+  pre {
+    background: #0a0e13; border: 1px solid var(--card-edge); border-radius: 8px;
+    padding: 10px; font-size: 11px; overflow: auto; max-height: 240px; color: #9fb3c8;
+  }
+  section.history { margin-top: 28px; }
+  section.history h2 { font-size: 15px; margin: 0 0 4px; }
+  section.history .meta { color: var(--muted); font-size: 12px; margin-bottom: 10px; }
+  .ranges { display: flex; gap: 6px; margin-bottom: 10px; }
+  .ranges button {
+    background: #1a2332; color: var(--muted); border: 1px solid var(--card-edge);
+    border-radius: 6px; padding: 3px 10px; cursor: pointer; font-size: 12px;
+  }
+  .ranges button.active { color: var(--text); background: #223047; }
+  #chart { width: 100%; height: 220px; display: block; }
+  .legend { display: flex; gap: 18px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin-top: 8px; }
+  .legend span::before { content: "— "; font-weight: 700; }
+  .legend .codex::before { color: var(--codex); }
+  .legend .cursor::before { color: var(--cursor); }
+  .legend .antigravity::before { color: var(--antigravity); }
+  .legend .tokenharbor::before { color: var(--tokenharbor); }
+  .empty { color: var(--muted); font-size: 12.5px; padding: 20px 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>AI Usage Dashboard</h1>
+  <span class="meta" id="updated">loading…</span>
+  <button id="refresh">Refresh</button>
+</header>
+<main>
+  <div class="grid" id="cards"></div>
+  <section class="history">
+    <h2>History</h2>
+    <div class="meta">Peak usage across windows/models, sampled every refresh. Stored locally in <code>data/history.json</code>.</div>
+    <div class="ranges" id="ranges">
+      <button data-ms="3600000">1h</button>
+      <button data-ms="21600000">6h</button>
+      <button data-ms="86400000" class="active">24h</button>
+      <button data-ms="0">All</button>
+    </div>
+    <svg id="chart"></svg>
+    <div class="legend" id="legend"></div>
+  </section>
+</main>
+
+<script>
+'use strict';
+
+const PROVIDERS = [
+  { id: 'antigravity', name: 'Antigravity' },
+  { id: 'codex', name: 'Codex (ChatGPT)' },
+  { id: 'cursor', name: 'Cursor' },
+  { id: 'tokenharbor', name: 'Token Harbor' },
+];
+const COLORS = {
+  antigravity: getComputedStyle(document.documentElement).getPropertyValue('--antigravity').trim(),
+  codex: getComputedStyle(document.documentElement).getPropertyValue('--codex').trim(),
+  cursor: getComputedStyle(document.documentElement).getPropertyValue('--cursor').trim(),
+  tokenharbor: getComputedStyle(document.documentElement).getPropertyValue('--tokenharbor').trim(),
+};
+
+let lastData = null;
+let historyRangeMs = 86400000;
+let refreshTimer = null;
+let refreshTimerMs = 0;
+
+function barColor(pct) {
+  if (pct >= 90) return 'var(--red)';
+  if (pct >= 70) return 'var(--amber)';
+  return 'var(--green)';
+}
+
+function esc(s) {
+  return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+}
+
+function countdown(iso) {
+  if (!iso) return '';
+  const diff = new Date(iso) - Date.now();
+  if (isNaN(diff)) return '';
+  if (diff <= 0) return 'resetting…';
+  const m = Math.floor(diff / 60000);
+  const d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60), mm = m % 60;
+  const parts = d ? `${d}d ${h}h` : h ? `${h}h ${mm}m` : `${mm}m`;
+  const abs = new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  return `resets in ${parts} (${abs})`;
+}
+
+function providerCard(p) {
+  const dot = `<span class="dot ${esc(p.status)}"></span>`;
+  const plan = p.plan ? `<span class="badge">${esc(p.plan)}${p.email ? ' · ' + esc(p.email) : ''}</span>` : '';
+
+  let body = '';
+  if (p.status === 'ok') {
+    body = p.items.map((it) => {
+      const pct = it.usedPct === null || it.usedPct === undefined ? null : it.usedPct;
+      const width = pct === null ? 100 : Math.max(1.5, Math.min(100, pct));
+      const pctText = pct === null ? '—' : `${pct}%`;
+      return `
+        <div class="usage-row">
+          <div class="usage-top"><span class="label">${esc(it.label)}</span><span class="pct">${esc(pctText)}</span></div>
+          <div class="bar"><div style="width:${width}%;background:${barColor(pct === null ? 100 : pct)}"></div></div>
+          ${it.resetsAt ? `<div class="reset" data-reset="${esc(it.resetsAt)}"></div>` : ''}
+          ${it.detail ? `<div class="detail">${esc(it.detail)}</div>` : ''}
+        </div>`;
+    }).join('');
+  } else {
+    body = `<div class="statusline err">${esc(p.error || p.status)}</div>` +
+      (p.hint ? `<div class="hint">${esc(p.hint)}</div>` : '');
+  }
+
+  const raw = p.raw
+    ? `<details><summary>raw response</summary><pre>${esc(JSON.stringify(p.raw, null, 2))}</pre></details>`
+    : '';
+
+  return `<div class="card" data-provider="${esc(p.id)}">
+    <div class="card-head">${dot}<h2>${esc(p.name)}</h2>${plan}</div>
+    <div class="statusline">updated ${esc(new Date(p.fetchedAt).toLocaleTimeString())}${p.source ? ' · ' + esc(p.source) : ''}</div>
+    ${body}${raw}
+  </div>`;
+}
+
+function render(data) {
+  lastData = data;
+  document.getElementById('updated').textContent =
+    'updated ' + new Date(data.updatedAt).toLocaleTimeString() +
+    ' · auto-refresh ' + data.refreshSeconds + 's';
+
+  const cards = PROVIDERS.map((p) => providerCard(data.providers[p.id] || { id: p.id, name: p.name, status: 'error', error: 'no data', fetchedAt: data.updatedAt }));
+  document.getElementById('cards').innerHTML = cards.join('');
+  updateCountdowns();
+  renderChart();
+
+  // Poll at the interval configured on the server (refreshSeconds).
+  const intervalMs = Math.max(5, Number(data.refreshSeconds) || 300) * 1000;
+  if (refreshTimer && intervalMs === refreshTimerMs) return;
+  if (refreshTimer) clearInterval(refreshTimer);
+  refreshTimerMs = intervalMs;
+  refreshTimer = setInterval(load, intervalMs);
+}
+
+function updateCountdowns() {
+  document.querySelectorAll('[data-reset]').forEach((el) => {
+    el.textContent = countdown(el.dataset.reset);
+  });
+}
+
+async function load() {
+  try {
+    const res = await fetch('/api/usage');
+    render(await res.json());
+  } catch (e) {
+    document.getElementById('updated').textContent = 'server unreachable — is `node server.js` running?';
+  }
+}
+
+// ─── History chart ─────────────────────────────────────────────────────────────
+
+function renderChart() {
+  const svg = document.getElementById('chart');
+  fetch('/api/history').then((r) => r.json()).then(({ history }) => {
+    const now = Date.now();
+    const from = historyRangeMs ? now - historyRangeMs : 0;
+    const pts = history.filter((h) => new Date(h.at).getTime() >= from);
+
+    // downsample to <= 240 x-points
+    const step = Math.max(1, Math.ceil(pts.length / 240));
+    const sampled = pts.filter((_, i) => i % step === 0 || i === pts.length - 1);
+
+    const W = svg.clientWidth || 900, H = 220, PADL = 34, PADR = 8, PADT = 10, PADB = 20;
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    svg.innerHTML = '';
+
+    if (sampled.length < 2) {
+      svg.innerHTML = `<text x="${W / 2}" y="${H / 2}" fill="#8b98a9" font-size="12" text-anchor="middle">collecting history… (needs a few minutes of samples)</text>`;
+      document.getElementById('legend').innerHTML = '';
+      return;
+    }
+
+    const t0 = new Date(sampled[0].at).getTime();
+    const t1 = new Date(sampled[sampled.length - 1].at).getTime() || t0 + 1;
+    const x = (t) => PADL + ((t - t0) / (t1 - t0)) * (W - PADL - PADR);
+    const y = (v) => PADT + (1 - v / 100) * (H - PADT - PADB);
+
+    let out = '';
+    for (const g of [0, 25, 50, 75, 100]) {
+      out += `<line x1="${PADL}" y1="${y(g)}" x2="${W - PADR}" y2="${y(g)}" stroke="#1a2330" stroke-width="1"/>` +
+        `<text x="${PADL - 6}" y="${y(g) + 4}" fill="#5c6b7d" font-size="10" text-anchor="end">${g}</text>`;
+    }
+    const tickN = 4;
+    for (let i = 0; i <= tickN; i++) {
+      const t = t0 + ((t1 - t0) * i) / tickN;
+      out += `<text x="${x(t)}" y="${H - 5}" fill="#5c6b7d" font-size="10" text-anchor="middle">${new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</text>`;
+    }
+
+    for (const p of PROVIDERS) {
+      let d = '';
+      let started = false;
+      for (const h of sampled) {
+        const v = h.providers && h.providers[p.id];
+        if (v === null || v === undefined) { started = false; continue; }
+        d += (started ? 'L' : 'M') + x(new Date(h.at).getTime()).toFixed(1) + ' ' + y(v).toFixed(1) + ' ';
+        started = true;
+      }
+      if (d) out += `<path d="${d}" fill="none" stroke="${COLORS[p.id]}" stroke-width="1.8" stroke-linejoin="round" opacity="0.9"/>`;
+    }
+    svg.innerHTML = out;
+    document.getElementById('legend').innerHTML =
+      PROVIDERS.map((p) => `<span class="${p.id}">${esc(p.name)}</span>`).join('');
+  }).catch(() => {});
+}
+
+document.getElementById('ranges').addEventListener('click', (e) => {
+  const btn = e.target.closest('button');
+  if (!btn) return;
+  document.querySelectorAll('#ranges button').forEach((b) => b.classList.remove('active'));
+  btn.classList.add('active');
+  historyRangeMs = Number(btn.dataset.ms);
+  renderChart();
+});
+
+document.getElementById('refresh').addEventListener('click', async () => {
+  document.getElementById('updated').textContent = 'refreshing…';
+  try {
+    const res = await fetch('/api/refresh');
+    render(await res.json());
+  } catch { /* ignore */ }
+});
+
+setInterval(updateCountdowns, 1000);
+
+window.addEventListener('resize', renderChart);
+load();
+</script>
+</body>
+</html>

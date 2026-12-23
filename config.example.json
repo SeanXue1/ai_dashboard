@@ -1,0 +1,26 @@
+{
+  "port": 4747,
+  "host": "127.0.0.1",
+  "refreshSeconds": 300,
+  "allowInsecureTls": false,
+  "providers": {
+    "tokenharbor": {
+      "enabled": true,
+      "apiKey": ""
+    },
+    "codex": {
+      "enabled": true,
+      "authJsonPath": ""
+    },
+    "cursor": {
+      "enabled": true,
+      "mode": "auto",
+      "cookie": "",
+      "dbPath": ""
+    },
+    "antigravity": {
+      "enabled": true,
+      "agyPath": ""
+    }
+  }
+}
